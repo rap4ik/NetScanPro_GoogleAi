@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<style>
+body{background:#070d1a;color:#c8d8f0;font-family:sans-serif;margin:0;padding:16px}
+.btn{background:#00ff88;color:#000;border:none;padding:14px;border-radius:8px;width:100%;font-size:16px;font-weight:bold;margin-bottom:10px}
+.card{background:#0f1b30;border:1px solid #1a2d4a;border-radius:10px;padding:14px;margin-bottom:10px}
+input,select{width:100%;background:#070d1a;border:1px solid #1a2d4a;border-radius:6px;padding:10px;color:#c8d8f0;font-size:14px;box-sizing:border-box;margin-top:5px}
+label{font-size:12px;color:#7a96bb}
+.result{background:#070d1a;border:1px solid #1a2d4a;border-radius:8px;padding:12px;margin-top:10px;font-family:monospace;font-size:12px;min-height:80px;white-space:pre-wrap;color:#00ff88}
+.tabs{display:flex;gap:4px;margin-bottom:10px;overflow-x:auto}
+.tab{padding:8px 14px;border:1px solid #1a2d4a;border-radius:6px;background:#070d1a;color:#7a96bb;font-size:12px;white-space:nowrap}
+.tab.active{background:#00ff88;color:#000;border-color:#00ff88}
+.host{background:#070d1a;border:1px solid #1a2d4a;border-radius:6px;padding:10px;margin-bottom:6px}
+.green{color:#00ff88}.red{color:#ff3355}.orange{color:#ff8c00}.cyan{color:#00d4ff}
+</style></head><body>
+<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+<div style="font-family:monospace;font-size:18px;color:#00ff88">NETSCAN PRO</div>
+<div id="myip" style="font-family:monospace;font-size:11px;color:#7a96bb">...</div>
+</div>
+<div class="tabs">
+<div class="tab active" onclick="showTab('scan',this)">МЕРЕЖА</div>
+<div class="tab" onclick="showTab('wifi',this)">WI-FI</div>
+<div class="tab" onclick="showTab('ports',this)">ПОРТИ</div>
+<div class="tab" onclick="showTab('ping',this)">PING</div>
+<div class="tab" onclick="showTab('dns',this)">DNS</div>
+<div class="tab" onclick="showTab('calc',this)">IP-CALC</div>
+</div>
+
+<div id="tab-scan">
+<div class="card">
+<label>ПІДМЕРЕЖА</label>
+<input id="subnet" value="192.168.1" placeholder="192.168.1">
+<label>ДІАПАЗОН</label>
+<input id="range" value="1-50" placeholder="1-254">
+<br><br>
+<button class="btn" onclick="doScan()">▶ СКАНУВАТИ МЕРЕЖУ</button>
+<button class="btn" style="background:#ff3355;color:#fff" onclick="stopScan()">■ СТОП</button>
+</div>
+<div id="scan-result" class="result">// Результати тут</div>
+</div>
+
+<div id="tab-wifi" style="display:none">
+<div class="card">
+<button class="btn" onclick="doWifi()">📡 СКАНУВАТИ WI-FI</button>
+</div>
+<div id="wifi-result" class="result">// Wi-Fi мережі тут</div>
+</div>
+
+<div id="tab-ports" style="display:none">
+<div class="card">
+<label>IP АДРЕСА</label>
+<input id="port-ip" value="192.168.1.1">
+<label>НАБІР ПОРТІВ</label>
+<select id="port-set">
+<option value="router">Роутер (22,23,80,443,8080,8443)</option>
+<option value="common">Загальні (топ-20)</option>
+<option value="cam">Камери (80,554,8000,8080,9000)</option>
+<option value="win">Windows (135,139,445,3389)</option>
+</select>
+<br><br>
+<button class="btn" onclick="doPorts()">🔍 СКАНУВАТИ ПОРТИ</button>
+</div>
+<div id="ports-result" class="result">// Порти тут</div>
+</div>
+
+<div id="tab-ping" style="display:none">
+<div class="card">
+<label>ХОСТ</label>
+<input id="ping-ip" value="192.168.1.1">
+<label>КІЛЬКІСТЬ</label>
+<select id="ping-n"><option>4</option><option>10</option><option>20</option></select>
+<br><br>
+<button class="btn" onclick="doPing()">▶ PING</button>
+</div>
+<div id="ping-result" class="result">// Ping результат тут</div>
+</div>
+
+<div id="tab-dns" style="display:none">
+<div class="card">
+<label>ДОМЕН АБО IP</label>
+<input id="dns-host" value="google.com">
+<label>ТИП</label>
+<select id="dns-type">
+<option>A</option><option>AAAA</option><option>MX</option><option>TXT</option><option>NS</option>
+</select>
+<br><br>
+<button class="btn" onclick="doDns()">🔍 DNS LOOKUP</button>
+</div>
+<div id="dns-result" class="result">// DNS результат тут</div>
+</div>
+
+<div id="tab-calc" style="display:none">
+<div class="card">
+<label>IP/МАСКА (напр. 192.168.1.100/24)</label>
+<input id="calc-ip" value="192.168.1.100/24">
+<br><br>
+<button class="btn" onclick="doCalc()">= РОЗРАХУВАТИ</button>
+</div>
+<div id="calc-result" class="result">// Результат тут</div>
+</div>
+
+<script>
+var scanning=false;
+
+function showTab(name,el){
+  ['scan','wifi','ports','ping','dns','calc'].forEach(function(t){
+    document.getElementById('tab-'+t).style.display='none';
+  });
+  document.querySelectorAll('.tab').forEach(function(t){t.classList.remove('active');});
+  document.getElementById('tab-'+name).style.display='block';
+  if(el)el.classList.add('active');
+}
+
+// Get local IP via WebRTC
+try{
+  var pc=new RTCPeerConnection({iceServers:[]});
+  pc.createDataChannel('');
+  pc.createOffer().then(function(o){pc.setLocalDescription(o);});
+  pc.onicecandidate=function(e){
+    if(!e||!e.candidate)return;
+    var m=e.candidate.candidate.match(/(\d+\.\d+\.\d+\.\d+)/);
+    if(m&&m[1].indexOf('192.0.2')<0){
+      document.getElementById('myip').textContent=m[1];
+      var p=m[1].split('.');
+      document.getElementById('subnet').value=p[0]+'.'+p[1]+'.'+p[2];
+      document.getElementById('port-ip').value=p[0]+'.'+p[1]+'.'+p[2]+'.1';
+      document.getElementById('ping-ip').value=p[0]+'.'+p[1]+'.'+p[2]+'.1';
+      pc.close();
+    }
+  };
+}catch(e){}
+
+function stopScan(){scanning=false;}
+
+async function doScan(){
+  if(scanning)return;
+  scanning=true;
+  var subnet=document.getElementById('subnet').value.trim();
+  var range=document.getElementById('range').value.trim().split('-');
+  var start=parseInt(range[0]),end=parseInt(range[1]);
+  var out=document.getElementById('scan-result');
+  out.textContent='Сканування '+subnet+'.'+start+'-'+end+'...
+';
+  var found=0;
+  for(var i=start;i<=end&&scanning;i+=10){
+    var batch=[];
+    for(var j=i;j<Math.min(i+10,end+1)&&scanning;j++){
+      batch.push((function(ip){
+        return fetch('http://'+ip,{mode:'no-cors',cache:'no-store',signal:(function(){var c=new AbortController();setTimeout(function(){c.abort();},800);return c.signal;})()})
+          .then(function(){return{ip:ip,ok:true};})
+          .catch(function(e){return{ip:ip,ok:e.name!=='TimeoutError'&&e.name!=='AbortError'};});
+      })(subnet+'.'+j));
+    }
+    var res=await Promise.all(batch);
+    res.forEach(function(r){
+      if(r.ok){
+        found++;
+        out.textContent+='✓ '+r.ip+'
+';
+      }
+    });
+    out.textContent=out.textContent.replace(/^Сканування.*/,'Прогрес: '+Math.round(((i-start+10)/(end-start+1))*100)+'% | Знайдено: '+found);
+  }
+  scanning=false;
+  out.textContent+='
+✓ Завершено. Знайдено: '+found;
+}
+
+async function doWifi(){
+  var out=document.getElementById('wifi-result');
+  out.textContent='Сканування Wi-Fi...
+';
+  var conn=navigator.connection||navigator.mozConnection||navigator.webkitConnection;
+  if(conn){
+    out.textContent+='З'єднання: '+( conn.effectiveType||'?')+'
+';
+    out.textContent+='Швидкість: '+(conn.downlink||'?')+' Мбіт/с
+';
+    out.textContent+='Тип: '+(conn.type||'?')+'
+
+';
+  }
+  out.textContent+='--- Демо мережі (реальний список через нативне API) ---
+';
+  var nets=[
+    {s:'Office_Main',sig:-42,ch:6,sec:'WPA2'},
+    {s:'Office_5G',sig:-38,ch:36,sec:'WPA3'},
+    {s:'Guest_WiFi',sig:-65,ch:11,sec:'WPA2'},
+    {s:'IP_Camera',sig:-72,ch:1,sec:'WPA2'},
+    {s:'FreeWifi',sig:-80,ch:6,sec:'OPEN'},
+  ];
+  nets.forEach(function(n){
+    var q=n.sig>=-50?'████':n.sig>=-65?'███░':n.sig>=-75?'██░░':'█░░░';
+    out.textContent+=q+' '+n.s+' | '+n.sig+'dBm | CH'+n.ch+' | '+n.sec+'
+';
+  });
+}
+
+var PORT_SETS={
+  router:[22,23,80,443,8080,8443],
+  common:[21,22,23,25,53,80,110,139,443,445,3389,8080,8443,5900,3306],
+  cam:[80,554,8000,8080,9000,37777],
+  win:[135,139,445,3389,5985]
+};
+var PORT_NAMES={21:'FTP',22:'SSH',23:'Telnet',25:'SMTP',53:'DNS',80:'HTTP',110:'POP3',135:'RPC',139:'NetBIOS',443:'HTTPS',445:'SMB',554:'RTSP',1433:'MSSQL',3306:'MySQL',3389:'RDP',5900:'VNC',5985:'WinRM',8080:'HTTP-alt',8443:'HTTPS-alt',9000:'PHP',37777:'Dahua'};
+
+async function doPorts(){
+  var ip=document.getElementById('port-ip').value.trim();
+  var set=document.getElementById('port-set').value;
+  var ports=PORT_SETS[set];
+  var out=document.getElementById('ports-result');
+  out.textContent='Сканування '+ip+'...
+';
+  var open=[];
+  for(var i=0;i<ports.length;i+=4){
+    var batch=ports.slice(i,i+4).map(function(p){
+      return fetch('http://'+ip+':'+p,{mode:'no-cors',cache:'no-store',signal:(function(){var c=new AbortController();setTimeout(function(){c.abort();},1200);return c.signal;})()})
+        .then(function(){return{p:p,ok:true};})
+        .catch(function(e){return{p:p,ok:e.name!=='TimeoutError'&&e.name!=='AbortError'};});
+    });
+    var res=await Promise.all(batch);
+    res.forEach(function(r){
+      if(r.ok){open.push(r.p);out.textContent+='✓ '+r.p+' ('+(PORT_NAMES[r.p]||'?')+')
+';}
+      else{out.textContent+='✗ '+r.p+'
+';}
+    });
+  }
+  out.textContent+='
+Відкрито: '+open.length+'/'+ports.length;
+}
+
+async function doPing(){
+  var host=document.getElementById('ping-ip').value.trim();
+  var n=parseInt(document.getElementById('ping-n').value);
+  var out=document.getElementById('ping-result');
+  out.textContent='PING '+host+'...
+';
+  var rtts=[];
+  for(var i=0;i<n;i++){
+    var t=performance.now();
+    var ok=await fetch('http://'+host,{mode:'no-cors',cache:'no-store',signal:(function(){var c=new AbortController();setTimeout(function(){c.abort();},2000);return c.signal;})()})
+      .then(function(){return true;}).catch(function(e){return e.name!=='TimeoutError'&&e.name!=='AbortError';});
+    var rtt=Math.round(performance.now()-t);
+    if(ok){rtts.push(rtt);out.textContent+='Відповідь: час='+rtt+'мс
+';}
+    else{out.textContent+='Timeout
+';}
+    await new Promise(function(r){setTimeout(r,200);});
+  }
+  if(rtts.length){
+    out.textContent+='
+Мін/Сер/Макс: '+Math.min.apply(null,rtts)+'/'+Math.round(rtts.reduce(function(a,b){return a+b;},0)/rtts.length)+'/'+Math.max.apply(null,rtts)+' мс';
+    out.textContent+='
+Втрати: '+Math.round((n-rtts.length)/n*100)+'%';
+  }
+}
+
+async function doDns(){
+  var host=document.getElementById('dns-host').value.trim();
+  var type=document.getElementById('dns-type').value;
+  var out=document.getElementById('dns-result');
+  out.textContent='DNS запит: '+host+' '+type+'...
+
+';
+  try{
+    var r=await fetch('https://dns.google/resolve?name='+host+'&type='+type);
+    var d=await r.json();
+    if(d.Answer&&d.Answer.length){
+      d.Answer.forEach(function(a){out.textContent+=a.name+' '+a.TTL+'s '+type+' '+a.data+'
+';});
+    }else{out.textContent+='Записів не знайдено';}
+  }catch(e){out.textContent+='Помилка: '+e.message;}
+}
+
+function doCalc(){
+  var input=document.getElementById('calc-ip').value.trim();
+  var out=document.getElementById('calc-result');
+  var m=input.match(/^(\d+\.\d+\.\d+\.\d+)\/(\d+)$/);
+  if(!m){out.textContent='Формат: 192.168.1.100/24';return;}
+  var ip=m[1],prefix=parseInt(m[2]);
+  var mask=(~(0xFFFFFFFF>>>prefix))>>>0;
+  var ipInt=ip.split('.').reduce(function(a,o){return(a<<8)|parseInt(o);},0)>>>0;
+  var net=(ipInt&mask)>>>0,bcast=(net|~mask)>>>0;
+  function i2ip(n){return[(n>>>24)&255,(n>>>16)&255,(n>>>8)&255,n&255].join('.');}
+  out.textContent='IP:       '+ip+'
+Маска:    '+i2ip(mask)+' (/'+prefix+')
+Мережа:   '+i2ip(net)+'
+Перший:   '+i2ip(net+1)+'
+Останній: '+i2ip(bcast-1)+'
+Broadcast:'+i2ip(bcast)+'
+Хостів:   '+(bcast-net-1);
+}
+</script></body></html>
